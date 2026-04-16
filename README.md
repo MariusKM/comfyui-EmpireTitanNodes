@@ -104,6 +104,35 @@ LoadImage (new frame) ─>  Color Match (EMTD, preset=moneybags_v1)  ─>  outpu
 
 ---
 
+## CLI scripts
+
+Two standalone Python scripts in [`scripts/`](./scripts/) share the preset format with the node and can be used outside ComfyUI:
+
+```bash
+# Build and save a preset, optionally apply in one shot
+python scripts/color_match_cli.py build \
+    --source drifted.png --target clean.png \
+    --method reinhard --save moneybags \
+    --apply sheet.png --out sheet_matched.png
+
+# Apply a saved preset to a folder of frames
+python scripts/color_match_cli.py apply \
+    --preset moneybags --apply-dir ./frames --out-dir ./frames_matched --strength 0.8
+
+# List all saved presets
+python scripts/color_match_cli.py list
+
+# Combine multiple presets into one
+python scripts/combine_presets.py --presets moneybags diana spy --save universal
+python scripts/combine_presets.py --all --save pooled_all
+```
+
+Only requires `numpy` and `opencv-python`. Respects the alpha channel of PNG inputs for masking (threshold configurable via `--alpha-thresh`). Handles 8-bit and 16-bit PNG inputs — math runs in float precision so 16-bit inputs aren't banded by an 8-bit round-trip, and output bit depth matches the input.
+
+**Preset folders are separate** so CLI-built presets don't clutter the ComfyUI dropdowns: node presets live in [`presets/`](./presets/), CLI presets in [`scripts/presets/`](./scripts/presets/). Copy a JSON between the two folders if you want to use it in the other tool.
+
+---
+
 ## File layout
 
 ```
@@ -112,5 +141,9 @@ EmpireTitanNodes/
 ├── color_match.py           Python node logic + HTTP endpoints
 ├── web/
 │   └── color_match.js       frontend: widget show/hide, live preview, preset refresh
-└── presets/                 saved preset JSONs
+├── scripts/
+│   ├── color_match_cli.py   standalone CLI (build / apply / list)
+│   ├── combine_presets.py   standalone preset merger
+│   └── presets/             CLI preset JSONs (isolated from the node)
+└── presets/                 ComfyUI node preset JSONs
 ```
