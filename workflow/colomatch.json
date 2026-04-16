@@ -1,0 +1,209 @@
+{
+  "id": "8324dc38-cc50-4142-81d5-7036f86113ff",
+  "revision": 0,
+  "last_node_id": 30,
+  "last_link_id": 85,
+  "nodes": [
+    {
+      "id": 2,
+      "type": "LoadImage",
+      "pos": [
+        543.1314961140174,
+        -687.051745395343
+      ],
+      "size": [
+        282.798828125,
+        314
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            68,
+            85
+          ]
+        },
+        {
+          "name": "MASK",
+          "type": "MASK",
+          "links": [
+            69
+          ]
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.18.5",
+        "Node name for S&R": "LoadImage"
+      },
+      "widgets_values": [
+        "spy-mini.png",
+        "image"
+      ]
+    },
+    {
+      "id": 26,
+      "type": "EMTD_ColorMatch",
+      "pos": [
+        949.3990073133018,
+        -688.8668745681466
+      ],
+      "size": [
+        210,
+        390
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "image",
+          "type": "IMAGE",
+          "link": 68
+        },
+        {
+          "name": "image_mask",
+          "shape": 7,
+          "type": "MASK",
+          "link": 69
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "type": "IMAGE",
+          "links": [
+            84
+          ]
+        },
+        {
+          "name": "mask",
+          "type": "MASK",
+          "links": null
+        },
+        {
+          "name": "preset_path",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "EMTD_ColorMatch"
+      },
+      "widgets_values": [
+        true,
+        "anti-terracottav2",
+        "reinhard",
+        1,
+        "preset_spy",
+        true,
+        ""
+      ]
+    },
+    {
+      "id": 8,
+      "type": "Image Comparer (rgthree)",
+      "pos": [
+        1272.8392289645074,
+        -699.8551553843932
+      ],
+      "size": [
+        628.1280312423086,
+        538.2955465328575
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "inputs": [
+        {
+          "dir": 3,
+          "name": "image_a",
+          "type": "IMAGE",
+          "link": 84
+        },
+        {
+          "dir": 3,
+          "name": "image_b",
+          "type": "IMAGE",
+          "link": 85
+        }
+      ],
+      "outputs": [],
+      "properties": {
+        "cnr_id": "rgthree-comfy",
+        "ver": "1.0.2510052058",
+        "comparer_mode": "Slide"
+      },
+      "widgets_values": [
+        [
+          {
+            "name": "A",
+            "selected": true,
+            "url": "/api/view?filename=rgthree.compare._temp_nfhmq_00009_.png&type=temp&subfolder=&rand=0.6781878214776392"
+          },
+          {
+            "name": "B",
+            "selected": true,
+            "url": "/api/view?filename=rgthree.compare._temp_nfhmq_00010_.png&type=temp&subfolder=&rand=0.5151905617691944"
+          }
+        ]
+      ]
+    }
+  ],
+  "links": [
+    [
+      68,
+      2,
+      0,
+      26,
+      0,
+      "IMAGE"
+    ],
+    [
+      69,
+      2,
+      1,
+      26,
+      1,
+      "MASK"
+    ],
+    [
+      84,
+      26,
+      0,
+      8,
+      0,
+      "IMAGE"
+    ],
+    [
+      85,
+      2,
+      0,
+      8,
+      1,
+      "IMAGE"
+    ]
+  ],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.8390545288824147,
+      "offset": [
+        627.5791220156132,
+        1313.404159134949
+      ]
+    },
+    "frontendVersion": "1.42.8",
+    "VHS_latentpreview": false,
+    "VHS_latentpreviewrate": 0,
+    "VHS_MetadataImage": true,
+    "VHS_KeepIntermediate": true
+  },
+  "version": 0.4
+}
