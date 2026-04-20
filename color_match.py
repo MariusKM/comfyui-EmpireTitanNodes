@@ -21,6 +21,7 @@ current preset list to the frontend.
 from __future__ import annotations
 
 import json
+from collections import OrderedDict
 from pathlib import Path
 
 import numpy as np
@@ -127,8 +128,12 @@ def _apply_to_batch(imgs_bgr, model, image_mask, strength):
         m = image_mask.detach().cpu().numpy()
         if m.ndim == 2:
             m = m[None]
+        full_mask = None
     else:
         m = None
+        # Frames in a batch share shape — build the "everything is foreground"
+        # mask once and reuse it per frame.
+        full_mask = np.ones(imgs_bgr.shape[1:3], dtype=bool)
 
     for i in range(imgs_bgr.shape[0]):
         frame = imgs_bgr[i]
@@ -140,7 +145,7 @@ def _apply_to_batch(imgs_bgr, model, image_mask, strength):
             # Comfy masks are inverted (1=background), so foreground is < 0.5.
             frame_mask = mi < 0.5
         else:
-            frame_mask = np.ones(frame.shape[:2], dtype=bool)
+            frame_mask = full_mask
         out[i] = _apply_model(frame, model, frame_mask, float(strength))
     return out
 
@@ -185,6 +190,19 @@ def _sanitize_name(name: str) -> str:
     return "".join(c for c in name if c.isalnum() or c in ("-", "_")).strip()
 
 
+def _presets_signature() -> str:
+    """Cheap fingerprint of the presets dir so IS_CHANGED can invalidate
+    cached node outputs whenever a preset is added, removed, or overwritten."""
+    try:
+        parts = [
+            f"{p.name}:{p.stat().st_mtime_ns}"
+            for p in sorted(PRESETS_DIR.glob("*.json"))
+        ]
+    except OSError:
+        return "unreadable"
+    return "|".join(parts) or "empty"
+
+
 def _combine_reinhard(models: list[tuple]):
     """Model-average across reinhard presets - equal weight per preset."""
     keys = ("src_mean", "src_std", "tgt_mean", "tgt_std")
@@ -209,8 +227,24 @@ def _combine_hist(models: list[tuple]):
 
 # ---------- Preview cache (per-node, seeded on execute) ----------
 
-_PREVIEW_CACHE: dict[str, dict] = {}
+# LRU-capped so deleted nodes don't pin their cached image tensors forever.
+_PREVIEW_CACHE: "OrderedDict[str, dict]" = OrderedDict()
+_PREVIEW_CACHE_MAX = 20
 _PREVIEW_MAX_SIDE = 384  # downscale for fast live preview
+
+
+def _preview_cache_put(node_id: str, entry: dict) -> None:
+    _PREVIEW_CACHE[node_id] = entry
+    _PREVIEW_CACHE.move_to_end(node_id)
+    while len(_PREVIEW_CACHE) > _PREVIEW_CACHE_MAX:
+        _PREVIEW_CACHE.popitem(last=False)
+
+
+def _preview_cache_get(node_id: str) -> dict | None:
+    entry = _PREVIEW_CACHE.get(node_id)
+    if entry is not None:
+        _PREVIEW_CACHE.move_to_end(node_id)
+    return entry
 
 
 def _downscale_bgr(bgr: np.ndarray, max_side: int) -> tuple[np.ndarray, float]:
@@ -252,7 +286,7 @@ try:
             return web.json_response({"error": "invalid json"}, status=400)
 
         node_id = str(data.get("node_id", ""))
-        cache = _PREVIEW_CACHE.get(node_id)
+        cache = _preview_cache_get(node_id)
         if not cache or cache.get("image") is None:
             return web.json_response(
                 {"error": "no cached image yet - run the workflow once"},
@@ -326,7 +360,7 @@ class ColorMatchNode:
                 "method": (["reinhard", "hist"], {"default": "reinhard"}),
                 "strength": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.05}),
                 "save_as": ("STRING", {"default": ""}),
-                "overwrite": ("BOOLEAN", {"default": True}),
+                "overwrite": ("BOOLEAN", {"default": False}),
             },
             "optional": {
                 "source_ref": ("IMAGE",),
@@ -343,20 +377,27 @@ class ColorMatchNode:
     FUNCTION = "run"
     CATEGORY = "EmpireTitans/color"
 
+    @classmethod
+    def IS_CHANGED(cls, *args, **kwargs):
+        # Re-run when any preset file on disk changes: keeps preset-mode output
+        # fresh after a preset is overwritten, and helps surface validation
+        # errors early if a referenced preset was deleted.
+        return _presets_signature()
+
     def run(self, image, use_preset, preset_name, method, strength, save_as, overwrite,
             source_ref=None, target_ref=None,
             source_mask=None, target_mask=None, image_mask=None,
             unique_id=None):
 
         if unique_id is not None:
-            _PREVIEW_CACHE[str(unique_id)] = {
+            _preview_cache_put(str(unique_id), {
                 "image": image,
                 "image_mask": image_mask,
                 "source_ref": source_ref,
                 "target_ref": target_ref,
                 "source_mask": source_mask,
                 "target_mask": target_mask,
-            }
+            })
 
         saved_path = ""
 
@@ -393,13 +434,15 @@ class ColorMatchNode:
         imgs_bgr = _image_to_np(image)
         out = _apply_to_batch(imgs_bgr, model, image_mask, strength)
 
+        # Pass through whatever was wired in; None when nothing was.
+        # We don't compute a mask here, so returning a synthetic one would
+        # mislead downstream nodes about which pixels were corrected.
         if image_mask is not None:
             out_mask = image_mask.detach().clone().float()
             if out_mask.ndim == 2:
                 out_mask = out_mask[None]
         else:
-            b, h, w = image.shape[0], image.shape[1], image.shape[2]
-            out_mask = torch.zeros((b, h, w), dtype=torch.float32)
+            out_mask = None
 
         return (_np_to_image(out), out_mask, saved_path)
 
@@ -425,7 +468,7 @@ class ColorMatchCombinePresets:
             for i in range(cls.MAX_SLOTS)
         }
         required["save_as"] = ("STRING", {"default": ""})
-        required["overwrite"] = ("BOOLEAN", {"default": True})
+        required["overwrite"] = ("BOOLEAN", {"default": False})
         return {"required": required}
 
     RETURN_TYPES = ("STRING", "STRING")
@@ -433,6 +476,10 @@ class ColorMatchCombinePresets:
     FUNCTION = "run"
     CATEGORY = "EmpireTitans/color"
     OUTPUT_NODE = True
+
+    @classmethod
+    def IS_CHANGED(cls, *args, **kwargs):
+        return _presets_signature()
 
     def run(self, save_as, overwrite, **presets):
         selected_names = [

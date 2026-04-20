@@ -61,6 +61,8 @@ Merges multiple saved presets into a single averaged preset. Useful for building
 - Reinhard: equal-weight average of the 4 stat vectors (`src_mean`, `src_std`, `tgt_mean`, `tgt_std`) — each preset contributes equally regardless of original image size.
 - Hist: pointwise mean of the 3 channel LUTs, clipped back to `uint8`.
 
+Note: this averages the **parameters** of the transforms, not the outputs of running each transform separately and averaging those. The two are not equivalent (especially for the reinhard `tgt_std / src_std` ratio). Stat-averaging is a cheap first-order approximation that works well in practice for building a "universal" correction from several similar drift patterns — but if you want true ensembling, run each preset and blend the resulting images with an external node.
+
 ---
 
 ## Presets
@@ -97,39 +99,10 @@ LoadImage (new frame) ─>  Color Match (EMTD, preset=moneybags_v1)  ─>  outpu
 
 ## Notes
 
-- **Comfy mask convention:** Masks are inverted internally (`1 = background`). Wire them in raw from `LoadImage`'s `MASK` output — no need to invert before the node.
+- **Comfy mask convention:** Internally the node treats `1 = background`, `0 = foreground`. This matches `LoadImage`'s `MASK` output (alpha channel, where transparent=1), so you can wire that in raw. **Masks from most segmentation nodes (SAM, Segment Anything, BiRefNet, etc.) use the opposite convention** (`1 = foreground`); insert an `InvertMask` node before wiring them in, or the correction will be applied to the wrong pixels.
 - **Live preview needs a seed run:** The first workflow execution caches inputs so the preview endpoint has something to compute on. Subsequent tweaks are live.
 - **Preset list is live:** Saving a preset in one node updates the dropdowns in every other color-match node without restarting ComfyUI.
 - **Histogram matching vs. Reinhard:** Hist is more aggressive and exactly matches the reference pair's distribution — great for same-character drift correction. Reinhard is low-parameter and generalizes across palettes — use it for universal/combined presets.
-
----
-
-## CLI scripts
-
-Two standalone Python scripts in [`scripts/`](./scripts/) share the preset format with the node and can be used outside ComfyUI:
-
-```bash
-# Build and save a preset, optionally apply in one shot
-python scripts/color_match_cli.py build \
-    --source drifted.png --target clean.png \
-    --method reinhard --save moneybags \
-    --apply sheet.png --out sheet_matched.png
-
-# Apply a saved preset to a folder of frames
-python scripts/color_match_cli.py apply \
-    --preset moneybags --apply-dir ./frames --out-dir ./frames_matched --strength 0.8
-
-# List all saved presets
-python scripts/color_match_cli.py list
-
-# Combine multiple presets into one
-python scripts/combine_presets.py --presets moneybags diana spy --save universal
-python scripts/combine_presets.py --all --save pooled_all
-```
-
-Only requires `numpy` and `opencv-python`. Respects the alpha channel of PNG inputs for masking (threshold configurable via `--alpha-thresh`). Handles 8-bit and 16-bit PNG inputs — math runs in float precision so 16-bit inputs aren't banded by an 8-bit round-trip, and output bit depth matches the input.
-
-**Preset folders are separate** so CLI-built presets don't clutter the ComfyUI dropdowns: node presets live in [`presets/`](./presets/), CLI presets in [`scripts/presets/`](./scripts/presets/). Copy a JSON between the two folders if you want to use it in the other tool.
 
 ---
 
@@ -141,9 +114,5 @@ EmpireTitanNodes/
 ├── color_match.py           Python node logic + HTTP endpoints
 ├── web/
 │   └── color_match.js       frontend: widget show/hide, live preview, preset refresh
-├── scripts/
-│   ├── color_match_cli.py   standalone CLI (build / apply / list)
-│   ├── combine_presets.py   standalone preset merger
-│   └── presets/             CLI preset JSONs (isolated from the node)
-└── presets/                 ComfyUI node preset JSONs
+└── presets/                 saved preset JSONs
 ```

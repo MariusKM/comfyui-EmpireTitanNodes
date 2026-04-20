@@ -1,0 +1,15 @@
+[project]
+name = "comfyui-empiretitan-nodes"
+description = "EmpireTitan color-match nodes for ComfyUI: LAB reinhard / histogram correction with reusable presets for Empire: Titans & Dragons AI art pipelines."
+version = "0.1.0"
+license = { text = "MIT" }
+authors = [{ name = "Marius", email = "marius@32bitbadman.com" }]
+dependencies = ["opencv-python", "numpy", "torch"]
+
+[project.urls]
+Repository = "https://github.com/MariusKM/comfyui-EmpireTitan-Nodes"
+
+[tool.comfy]
+PublisherId = "bigting"
+DisplayName = "EmpireTitan Nodes"
+Icon = ""
